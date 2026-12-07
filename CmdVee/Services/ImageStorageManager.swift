@@ -20,12 +20,12 @@ final class ImageStorageManager {
     }
 
     /// 원본 이미지와 가로 120px 썸네일을 저장하고 파일명을 반환합니다.
-    func saveImage(_ image: NSImage) -> String? {
+    func saveImage(_ image: NSImage, pngData: Data? = nil) -> String? {
         let fileName = "\(UUID().uuidString).png"
         let originalURL = originalsDirectory.appendingPathComponent(fileName)
         let thumbnailURL = thumbnailsDirectory.appendingPathComponent(fileName)
 
-        guard let originalData = makePNGData(from: image) else { return nil }
+        guard let originalData = pngData ?? makePNGData(from: image) else { return nil }
 
         do {
             try originalData.write(to: originalURL, options: .atomic)
@@ -44,6 +44,12 @@ final class ImageStorageManager {
     func loadOriginalImage(named fileName: String) -> NSImage? {
         let url = originalsDirectory.appendingPathComponent(fileName)
         return NSImage(contentsOf: url)
+    }
+
+    /// 붙여넣기용 원본 PNG 데이터를 로드합니다.
+    func loadOriginalPNGData(named fileName: String) -> Data? {
+        let url = originalsDirectory.appendingPathComponent(fileName)
+        return try? Data(contentsOf: url)
     }
 
     /// 리스트 스크롤 최적화를 위한 120px 썸네일을 로드합니다.
@@ -73,12 +79,17 @@ final class ImageStorageManager {
         try? fileManager.removeItem(at: thumbnailURL)
     }
 
-    private func makePNGData(from image: NSImage) -> Data? {
-        guard let tiffData = image.tiffRepresentation,
-              let bitmap = NSBitmapImageRep(data: tiffData) else {
-            return nil
+    func makePNGData(from image: NSImage) -> Data? {
+        if let tiffData = image.tiffRepresentation,
+           let bitmap = NSBitmapImageRep(data: tiffData),
+           let pngData = bitmap.representation(using: .png, properties: [:]) {
+            return pngData
         }
-        return bitmap.representation(using: .png, properties: [:])
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            let bitmap = NSBitmapImageRep(cgImage: cgImage)
+            return bitmap.representation(using: .png, properties: [:])
+        }
+        return nil
     }
 
     private func resizedThumbnail(from image: NSImage, targetWidth: CGFloat) -> NSImage? {

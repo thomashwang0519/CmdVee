@@ -7,12 +7,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var previousApp: NSRunningApplication?
 
-    var modelContainer: ModelContainer!
-    var clipboardMonitor: ClipboardMonitor!
+    let modelContainer: ModelContainer = {
+        do {
+            let schema = Schema([ClipboardItem.self])
+            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+            return try ModelContainer(for: schema, configurations: [config])
+        } catch {
+            fatalError("SwiftData ModelContainer 초기화 실패: \(error)")
+        }
+    }()
+
+    lazy var clipboardMonitor = ClipboardMonitor(modelContext: modelContainer.mainContext)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         registerDefaultPreferences()
-        setupModelContainerAndMonitor()
+        clipboardMonitor.startMonitoring()
 
         // persistHistory == false 인 경우 앱 시작 시 비고정 항목 정리
         cleanUpUnpinnedHistoryIfNeeded()
@@ -26,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        clipboardMonitor?.stopMonitoring()
+        clipboardMonitor.stopMonitoring()
         HotkeyManager.shared.unregister()
 
         // persistHistory == false 인 경우 앱 종료 시 고정(Pin)된 항목을 제외한 일반 기록 정리
@@ -39,18 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "persistHistory": true,
             "excludedAppBundleIDs": "[]"
         ])
-    }
-
-    private func setupModelContainerAndMonitor() {
-        do {
-            let schema = Schema([ClipboardItem.self])
-            let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-            modelContainer = try ModelContainer(for: schema, configurations: [config])
-            clipboardMonitor = ClipboardMonitor(modelContext: modelContainer.mainContext)
-            clipboardMonitor.startMonitoring()
-        } catch {
-            fatalError("SwiftData ModelContainer 초기화 실패: \(error)")
-        }
     }
 
     private func setupStatusItem() {
@@ -134,6 +131,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func cleanUpUnpinnedHistoryIfNeeded() {
         let persistHistory = UserDefaults.standard.bool(forKey: "persistHistory")
         guard !persistHistory else { return }
-        clipboardMonitor?.clearUnpinnedItems()
+        clipboardMonitor.clearUnpinnedItems()
     }
 }
